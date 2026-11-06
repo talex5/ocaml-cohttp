@@ -14,6 +14,9 @@
   chunk (for example an `Eio.Buf_read` over a streaming response).
   (#1149 @jeong-sik)
 
+- cohttp: chunked body reader keeps returning `Done` after the body has ended
+  instead of reading into the next message. (#? @thevilledev @talex5)
+
 ## v6.3.0 (2026-08-20)
 
 - cohttp: `Cohttp.Path.resolve_local_file` no longer escapes the docroot when

@@ -34,7 +34,7 @@ module Make (IO : S.IO) = struct
 
     let rec junk_until_empty_line ic =
       read_line ic >>= function
-      | None | Some "" -> return Done
+      | None | Some "" -> return ()
       | Some _trailer -> junk_until_empty_line ic
 
     let read ~remaining ic () =
@@ -47,10 +47,12 @@ module Make (IO : S.IO) = struct
          else return None)
         >>= fun _ -> return chunk
       in
-      if !remaining = 0L then
+      let return_done () = remaining := -1L; return Done in
+      if !remaining = -1L then return Done
+      else if !remaining = 0L then
         (* Beginning of a chunk: read chunk size, read up to 32K bytes *)
         read_line ic >>= function
-        | None -> return Done
+        | None -> return_done ()
         | Some chunk_size_hex -> (
             match
               Http.Private.Parser.parse_chunk_length (chunk_size_hex ^ "\r\n")
@@ -58,19 +60,20 @@ module Make (IO : S.IO) = struct
             | Error Partial ->
                 assert false
                 (* this branch will never be reached here since we feed the full line *)
-            | Error (Msg _) -> return Done
+            | Error (Msg _) -> return_done ()
             | Ok (0L, _consumed) ->
                 (* TODO: Trailer header support *)
-                junk_until_empty_line ic
+                junk_until_empty_line ic >>= fun () ->
+                return_done ()
             | Ok (count, _consumed) -> (
                 remaining := count;
                 read_chunk_fragment () >>= function
-                | "" -> return Done (* 0 bytes read means EOF *)
+                | "" -> return_done () (* 0 bytes read means EOF *)
                 | buf -> return (Chunk buf)))
       else
         (* Middle of a chunk, read up to 32K bytes *)
         read_chunk_fragment () >>= function
-        | "" -> return Done (* 0 bytes read means EOF *)
+        | "" -> return_done () (* 0 bytes read means EOF *)
         | buf -> return (Chunk buf)
 
     let write oc buf =
